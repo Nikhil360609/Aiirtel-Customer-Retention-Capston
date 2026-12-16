@@ -320,7 +320,7 @@ python -m venv venv
 
 The repository currently does not include a "requirements.txt" file. Install the required packages with:
 
-pip install pandas numpy matplotlib scipy scikit-learn duckdb streamlit requests pytest
+pip install -r requirements.txt
 
 4. Generate the project data
 
