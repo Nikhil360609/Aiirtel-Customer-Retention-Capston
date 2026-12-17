@@ -24,6 +24,8 @@ We tested three methods to fill missing monthly charges. The global mean gave an
 
 We selected the plan median because it had the lowest error. The global median would be a simpler alternative if there were not enough data for individual plans and one common value were needed.
 
+Compared with plan median, global median has ₹136.90 higher MAE per subscriber, while global mean has ₹144.13 higher MAE per subscriber. The global median could still be preferred if individual plan data is insufficient or unreliable.
+
 ---
 
 ## Part B – Database and SQL Analysis
@@ -32,23 +34,27 @@ B-1. SQL Engine and UNION Trade-off
 
 I compared SQLite, Pandas and DuckDB using q07 and q08. DuckDB was the fastest in both queries.
 
-Query| SQLite| Pandas| DuckDB
-q07| 0.032910 s| 0.027713 s| 0.017955 s
-q08| 0.113769 s| 0.239198 s| 0.020412 s
+| Query | SQLite | Pandas | DuckDB |
+|---|---:|---:|---:|
+| q07 | 0.032910 s | 0.027713 s | 0.017955 s |
+| q08 | 0.113769 s | 0.239198 s | 0.020412 s |
 
 I would choose DuckDB for a large nightly data job based on these results. However, these tests used a small dataset, so performance on 100 million rows would need a separate benchmark.
 
 The UNION ALL result had 1,501 rows, while UNION had 1,261 rows. UNION removes duplicate rows, but UNION ALL keeps them. UNION is useful when unique rows are needed, while UNION ALL is useful when all rows must be retained.
 
-B-2. Database Constraints
 
-1. Foreign Key (Plan): Stops adding a subscriber with a plan ID that does not exist. Without it, plan details may be incorrect.
-2. Primary Key: Stops the same subscriber ID from being added twice. Without it, duplicate subscriber records may cause confusion.
-3. Unique Phone: Stops two subscribers from having the same phone number. Without it, the wrong customer may be contacted.
-4. Not Null Name: Stops adding a subscriber without a name. Without it, customer details remain incomplete.
-5. Foreign Key (Subscriber): Stops adding a record for a subscriber who does not exist. Without it, records may not connect correctly.
+B-2. Constraint Trade-offs
 
-Default values are also applied: "country = India" and "support_calls_30d = 0".
+1. Foreign Key — Plan: Prevents subscribers from using an unknown plan ID. Without it, subscriber plan data could become unmatched or incorrect downstream.
+
+2. Primary Key — Subscriber ID: Prevents duplicate subscriber IDs. Without it, the same subscriber could be counted more than once in analysis.
+
+3. Unique — Phone: Prevents duplicate phone numbers. Without it, identifying the correct customer could become ambiguous.
+
+4. Not Null — Name: Prevents missing subscriber names. Without it, the care team may face difficulty identifying customers.
+
+5. Foreign Key — Subscriber: Prevents tickets from referencing non-existent subscribers. Without it, tickets could not be correctly linked to customer records.
 
 ---
 
@@ -150,10 +156,11 @@ D-3. Imbalance Handling Comparison
 
 I compared three strategies: normal Logistic Regression, class-weight balancing and SMOTE.
 
-Strategy| Accuracy| Precision| Recall| F1-score| ROC-AUC
-No balancing| 0.8849| 0.6571| 0.3485| 0.4554| 0.8602
-Class weights| 0.7908| 0.3731| 0.7576| 0.5000| 0.8604
-SMOTE| 0.7929| 0.3740| 0.7424| 0.4975| 0.8566
+| Strategy | Accuracy | Precision | Recall | F1-score | ROC-AUC |
+|---|---:|---:|---:|---:|---:|
+| No balancing | 0.8849 | 0.6571 | 0.3485 | 0.4554 | 0.8602 |
+| Class weights | 0.7908 | 0.3731 | 0.7576 | 0.5000 | 0.8604 |
+| SMOTE | 0.7929 | 0.3740 | 0.7424 | 0.4975 | 0.8566 |
 
 Normal Logistic Regression achieved the highest accuracy and precision, but its recall was only 0.3485.
 
@@ -205,10 +212,11 @@ E-1. Validated Ticket Extraction
 
 I compared extraction with 1, 2 and 3 maximum attempts across 300 tickets.
 
-Maximum Attempts| Accepted Tickets| Rejected Tickets| Mean Attempts
-1| 230| 70| 1.0000
-2| 293| 7| 1.2333
-3| 293| 7| 1.2567
+| Maximum Attempts | Accepted Tickets | Rejected Tickets | Mean Attempts |
+|---:|---:|---:|---:|
+| 1 | 230 | 70 | 1.0000 |
+| 2 | 293 | 7 | 1.2333 |
+| 3 | 293 | 7 | 1.2567 |
 
 I selected "max_attempts=2" because it improved accepted tickets by 63 compared with one attempt. A third attempt increased prompt usage without accepting any additional tickets.
 
@@ -268,17 +276,18 @@ The Care Console test also passed successfully: 1 test passed. Pytest displayed 
 
 ## Trade-off Ledger
 
-Part| Alternatives Compared| Measured Results| Selected Choice| What It Costs
-A-2| Global Mean, Global Median, Plan Median| MAE: ₹194.38, ₹187.15, ₹50.25| Plan Median| Requires plan-wise data.
-B-1| SQLite, Pandas, DuckDB; UNION vs UNION ALL| DuckDB q07: 0.017955 s; q08: 0.020412 s. UNION: 1,261 rows; UNION ALL: 1,501 rows.| DuckDB for tested queries; UNION when unique rows are needed.| Small dataset benchmark may not represent large-scale performance.
-C-2| Sample sizes 40 and 160| Type I error: 6.85% and 5.55%; power: 26% and 89.15%.| 160 observations| Requires 120 additional observations.
-C-4| IQR 1.0, 1.5, 3.0 and Z-score 3| Flagged: 254, 160, 34 and 64 tickets.| IQR 1.5| Requires manual review of 160 tickets.
-D-2| 16 model configurations| Logistic Regression: AUC 0.8783, F1 0.5447; Gradient Boosting: AUC 0.8698, F1 0.5175.| Logistic Regression| May not capture complex relationships as well as more complex models.
-D-3| No balancing, class weights, SMOTE| F1: 0.4554, 0.5000, 0.4975; recall: 0.3485, 0.7576, 0.7424.| Class-weight balancing| More false positives and lower accuracy.
-D-4| Probability thresholds 0.10–0.70| Best net value at 0.30: ₹27,160. At ₹1,000 contact cost, best tested threshold: 0.70, net value ₹8,880.| Threshold 0.30 at ₹500 contact cost.| Depends on assumed retention probability, customer value and contact cost.
-E-1| Maximum attempts 1, 2 and 3| Accepted: 230, 293 and 293. Mean attempts: 1.0000, 1.2333 and 1.2567.| 2 attempts| Uses more prompt text than one attempt; 7 tickets remain rejected.
-E-2| Article and Window retrieval; different k and thresholds| Hit@1: 0.70 and 0.7333. Selected Article k=3, threshold 0.30: 19 correct answers, 0 wrong answers, 10 correct refusals.| Article, k=3, threshold=0.30| Gives up 2 correct answers and produces 3 more over-refusals compared with Article k=3 at threshold 0.15.
-E-4| Urgency-only and risk-aware queues| Churn rate: 12% and 60.87%; risk-aware lift: 4.39x; 17 Low-risk tickets pushed down.| Risk-aware queue for retention outreach.| Some lower-risk urgent tickets receive lower retention priority.
+| Part | Alternatives Compared | Measured Results | Selected Choice | What It Costs |
+|---|---|---|---|---|
+| A-2 | Global Mean, Global Median, Plan Median | MAE: ₹194.38, ₹187.15, ₹50.25 | Plan Median | Requires plan-wise data. |
+| B-1 | SQLite, Pandas, DuckDB; UNION vs UNION ALL | DuckDB q07: 0.017955 s; q08: 0.020412 s. UNION: 1,261 rows; UNION ALL: 1,501 rows. | DuckDB for tested queries; UNION when unique rows are needed. | Small dataset benchmark may not represent large-scale performance. |
+| C-2 | Sample sizes 40 and 160 | Type I error: 6.85% and 5.55%; power: 26% and 89.15%. | 160 observations | Requires 120 additional observations. |
+| C-4 | IQR 1.0, 1.5, 3.0 and Z-score 3 | Flagged: 254, 160, 34 and 64 tickets. | IQR 1.5 | Requires manual review of 160 tickets. |
+| D-2 | 16 model configurations | Logistic Regression: AUC 0.8783, F1 0.5447; Gradient Boosting: AUC 0.8698, F1 0.5175. | Logistic Regression | May not capture complex relationships as well as more complex models. |
+| D-3 | No balancing, class weights, SMOTE | F1: 0.4554, 0.5000, 0.4975; recall: 0.3485, 0.7576, 0.7424. | Class-weight balancing | More false positives and lower accuracy. |
+| D-4 | Probability thresholds 0.10–0.70 | Best net value at 0.30: ₹27,160. At ₹1,000 contact cost, best tested threshold: 0.70, net value ₹8,880. | Threshold 0.30 at ₹500 contact cost. | Depends on assumed retention probability, customer value and contact cost. |
+| E-1 | Maximum attempts 1, 2 and 3 | Accepted: 230, 293 and 293. Mean attempts: 1.0000, 1.2333 and 1.2567. | 2 attempts | Uses more prompt text than one attempt; 7 tickets remain rejected. |
+| E-2 | Article and Window retrieval; different k and thresholds | Hit@1: 0.70 and 0.7333. Selected Article k=3, threshold 0.30: 19 correct answers, 0 wrong answers, 10 correct refusals. | Article, k=3, threshold=0.30 | Gives up 2 correct answers and produces 3 more over-refusals compared with Article k=3 at threshold 0.15. |
+| E-4 | Urgency-only and risk-aware queues | Churn rate: 12% and 60.87%; risk-aware lift: 4.39x; 17 Low-risk tickets pushed down. | Risk-aware queue for retention outreach. | Some lower-risk urgent tickets receive lower retention priority. |
 
 ---
 
@@ -306,68 +315,92 @@ The care team should review predictions and ticket priorities before taking acti
 
 1. Clone the repository
 
+```bash
 git clone https://github.com/Nikhil360609/Aiirtel-Customer-Retention-Capston.git
 cd Aiirtel-Customer-Retention-Capston
+```
 
 2. Create and activate a virtual environment
 
 For Windows PowerShell:
 
+```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
+```
 
 3. Install dependencies
 
-The repository currently does not include a "requirements.txt" file. Install the required packages with:
-
+```bash
 pip install -r requirements.txt
+```
 
 4. Generate the project data
 
+```bash
 python generate_data.py
+```
 
 5. Run Part A – Data Ingestion and Cleaning
 
+```bash
 python part_a_ingest.py
 python part_a_clean.py
+```
 
 6. Run Part B – Database and SQL Analysis
 
+```bash
 python build_db.py
 python run_queries.py
 python part_b_reconcile.py
+```
 
 7. Run Part C – Statistical Analysis
 
+```bash
 python part_c_stats.py
+```
 
 8. Run Part D – Churn Prediction
 
+```bash
 python part_d_model.py
+```
 
 9. Run Part E – Care Assistant and Priority Queue
 
+```bash
 python part_e_extract.py
 python rag.py
 python guards.py
 python part_e_queue.py
+```
 
 10. Run tests
 
 Run the chart tests:
 
+```bash
 pytest -q tests/test_charts.py
+```
 
 Run the Care Console app tests:
 
+```bash
 pytest -q tests/test_app.py
+```
 
 Run all tests:
 
+```bash
 pytest -q tests/
+```
 
 11. Launch the application
 
+```bash
 streamlit run app.py
+```
 
 Generated reports and evaluation results are saved in the "outputs/" directory. Clean datasets are saved in "data/clean/".
